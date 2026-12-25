@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 ### Fixed
+- Fix `inputRemoveLine` and `inputInsertLine` key bindings being ignored, caused by reading the undocumented `removeLine` and `insertLine` configuration keys instead ([#989](https://github.com/MitMaro/git-interactive-rebase-tool/issues/989))
 - Fix issue with search input handling that blocked setting `Esc` and `Enter` in keybindings ([#935](https://github.com/MitMaro/git-interactive-rebase-tool/pull/935))
 
 ## [2.4.1] - 2024-06-26
