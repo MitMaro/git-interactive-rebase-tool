@@ -1,5 +1,8 @@
 use crate::{
-	config::{ConfigError, utils::get_input},
+	config::{
+		ConfigError,
+		utils::{get_input, get_optional_string},
+	},
 	git::Config,
 };
 
@@ -9,6 +12,21 @@ fn map_single_ascii_to_lower(s: &str) -> String {
 	}
 	else {
 		String::from(s)
+	}
+}
+
+/// Read a key binding from the documented configuration key, falling back to a legacy key name.
+fn get_input_with_legacy_name(
+	config: Option<&Config>,
+	name: &str,
+	legacy_name: &str,
+	default: &str,
+) -> Result<Vec<String>, ConfigError> {
+	if get_optional_string(config, name)?.is_some() {
+		get_input(config, name, default)
+	}
+	else {
+		get_input(config, legacy_name, default)
 	}
 }
 
@@ -140,7 +158,12 @@ impl KeyBindings {
 			force_abort: get_input(git_config, "interactive-rebase-tool.inputForceAbort", "Q")?,
 			force_rebase: get_input(git_config, "interactive-rebase-tool.inputForceRebase", "W")?,
 			help: get_input(git_config, "interactive-rebase-tool.inputHelp", "?")?,
-			insert_line: get_input(git_config, "interactive-rebase-tool.insertLine", "I")?,
+			insert_line: get_input_with_legacy_name(
+				git_config,
+				"interactive-rebase-tool.inputInsertLine",
+				"interactive-rebase-tool.insertLine",
+				"I",
+			)?,
 			duplicate_line: get_input(git_config, "interactive-rebase-tool.inputDuplicateLine", "control+d")?,
 			move_down: get_input(git_config, "interactive-rebase-tool.inputMoveDown", "Down")?,
 			move_end: get_input(git_config, "interactive-rebase-tool.inputMoveEnd", "End")?,
@@ -163,7 +186,12 @@ impl KeyBindings {
 			open_in_external_editor: get_input(git_config, "interactive-rebase-tool.inputOpenInExternalEditor", "!")?,
 			rebase: get_input(git_config, "interactive-rebase-tool.inputRebase", "w")?,
 			redo: get_input(git_config, "interactive-rebase-tool.inputRedo", "control+y")?,
-			remove_line: get_input(git_config, "interactive-rebase-tool.removeLine", "delete")?,
+			remove_line: get_input_with_legacy_name(
+				git_config,
+				"interactive-rebase-tool.inputRemoveLine",
+				"interactive-rebase-tool.removeLine",
+				"delete",
+			)?,
 			search_start: get_input(git_config, "interactive-rebase-tool.searchStart", "/")?,
 			search_next: get_input(git_config, "interactive-rebase-tool.searchNext", "n")?,
 			search_previous: get_input(git_config, "interactive-rebase-tool.searchPrevious", "N")?,
@@ -255,7 +283,7 @@ mod tests {
 		config_test!(force_abort, "inputForceAbort", "Q");
 		config_test!(force_rebase, "inputForceRebase", "W");
 		config_test!(help, "inputHelp", "?");
-		config_test!(insert_line, "insertLine", "I");
+		config_test!(insert_line, "inputInsertLine", "I");
 		config_test!(duplicate_line, "inputDuplicateLine", "Controld");
 		config_test!(move_down, "inputMoveDown", "Down");
 		config_test!(move_end, "inputMoveEnd", "End");
@@ -278,7 +306,7 @@ mod tests {
 		config_test!(open_in_external_editor, "inputOpenInExternalEditor", "!");
 		config_test!(rebase, "inputRebase", "w");
 		config_test!(redo, "inputRedo", "Controly");
-		config_test!(remove_line, "removeLine", "Delete");
+		config_test!(remove_line, "inputRemoveLine", "Delete");
 		config_test!(search_start, "searchStart", "/");
 		config_test!(search_next, "searchNext", "n");
 		config_test!(search_previous, "searchPrevious", "N");
@@ -288,5 +316,39 @@ mod tests {
 		config_test!(undo, "inputUndo", "Controlz");
 		config_test!(fixup_keep_message_with_editor, "fixupKeepMessageWithEditor", "U");
 		config_test!(fixup_keep_message, "fixupKeepMessage", "u");
+	}
+
+	#[test]
+	fn legacy_remove_line_and_insert_line_key_bindings() {
+		with_git_config(
+			&[
+				"[interactive-rebase-tool]",
+				"insertLine = \"f255\"",
+				"removeLine = \"f254\"",
+			],
+			|git_config| {
+				let config = KeyBindings::new_with_config(Some(&git_config)).unwrap();
+				assert_eq!(config.insert_line[0].as_str(), "F255");
+				assert_eq!(config.remove_line[0].as_str(), "F254");
+			},
+		);
+	}
+
+	#[test]
+	fn documented_remove_line_and_insert_line_key_bindings_take_precedence() {
+		with_git_config(
+			&[
+				"[interactive-rebase-tool]",
+				"inputInsertLine = \"f255\"",
+				"insertLine = \"f254\"",
+				"inputRemoveLine = \"f253\"",
+				"removeLine = \"f252\"",
+			],
+			|git_config| {
+				let config = KeyBindings::new_with_config(Some(&git_config)).unwrap();
+				assert_eq!(config.insert_line[0].as_str(), "F255");
+				assert_eq!(config.remove_line[0].as_str(), "F253");
+			},
+		);
 	}
 }
